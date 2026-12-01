@@ -16,8 +16,10 @@ export default function Admin() {
       const res = await fetch("/api/admin/logs?limit=200", {
         headers: { Authorization: `Bearer ${pw}` },
       });
-      if (res.status === 403) throw new Error("wrong password");
-      if (!res.ok) throw new Error(`server said ${res.status}`);
+      if (!res.ok) {
+        const t = await res.text();
+        throw new Error(`${res.status}: ${t || "server error"}`);
+      }
       const { rows } = await res.json();
       setRows(rows);
     } catch (ex) {
