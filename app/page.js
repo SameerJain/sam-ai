@@ -87,7 +87,7 @@ export default function Home() {
           <div className="welcome">
             <img className="logo" src="/pfp.jpg" alt="Sameer" />
             <h1>yo whats up</h1>
-            <p>ask me about trains, lead pipes, smash, code, politics, whatever</p>
+            <p>ask me about trains, lead pipes, smash, code, whatever</p>
             <div className="starters">
               {STARTERS.map((s) => (
                 <button key={s} onClick={() => send(s)}>{s}</button>
