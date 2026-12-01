@@ -1,6 +1,29 @@
 "use client";
 import { useState } from "react";
 
+// Tiny user-agent parser: enough to tell people apart (browser / os / mobile).
+function device(ua = "") {
+  const u = ua.toLowerCase();
+  const mobile = /mobi|android|iphone|ipad|ipod/.test(u);
+  let os = "unknown os";
+  if (/windows nt/.test(u)) os = "Windows";
+  else if (/iphone|ipad|ipod/.test(u)) os = "iOS";
+  else if (/android/.test(u)) os = "Android";
+  else if (/mac os x/.test(u)) os = "macOS";
+  else if (/cros/.test(u)) os = "ChromeOS";
+  else if (/linux/.test(u)) os = "Linux";
+  let browser = "unknown browser";
+  if (/edg\//.test(u)) browser = "Edge";
+  else if (/opr\/|opera/.test(u)) browser = "Opera";
+  else if (/crios/.test(u)) browser = "Chrome (iOS)";
+  else if (/fxios/.test(u)) browser = "Firefox (iOS)";
+  else if (/firefox\//.test(u)) browser = "Firefox";
+  else if (/chrome\//.test(u)) browser = "Chrome";
+  else if (/safari\//.test(u)) browser = "Safari";
+  else if (/discord/.test(u)) browser = "Discord";
+  return `${browser} · ${os} · ${mobile ? "mobile" : "desktop"}`;
+}
+
 export default function Admin() {
   const [pw, setPw] = useState("");
   const [rows, setRows] = useState(null);
@@ -12,20 +35,25 @@ export default function Admin() {
     e?.preventDefault();
     setBusy(true);
     setErr("");
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 45000);
     try {
       const res = await fetch("/api/admin/logs?limit=200", {
         headers: { Authorization: `Bearer ${pw}` },
+        signal: ctrl.signal,
       });
       if (!res.ok) {
-        const t = await res.text();
-        throw new Error(`${res.status}: ${t || "server error"}`);
+        const text = await res.text();
+        throw new Error(`${res.status}: ${text || "server error"}`);
       }
       const { rows } = await res.json();
       setRows(rows);
     } catch (ex) {
-      setErr(ex.message);
+      setErr(ex.name === "AbortError" ? "timed out waiting for the database (it may be waking up). try again" : ex.message);
+    } finally {
+      clearTimeout(t);
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   const sessions = {};
@@ -33,7 +61,7 @@ export default function Admin() {
     (sessions[r.session_id] ??= []).push(r);
   }
   const ids = Object.keys(sessions).sort(
-    (a, b) => new Date(sessions[b][0].created_at) - new Date(sessions[a][0].created_at)
+    (a, b) => new Date(sessions[b][0].created_at) - new Date(sessions[a].created_at)
   );
 
   return (
@@ -48,11 +76,11 @@ export default function Admin() {
             onChange={(e) => setPw(e.target.value)}
             style={{ flex: 1, padding: 10, borderRadius: 8, border: "1px solid #888" }}
           />
-          <button disabled={busy || !pw} style={{ padding: "10px 16px" }}>{busy ? "..." : "view"}</button>
+          <button disabled={busy || !pw} style={{ padding: "10px 16px" }}>{busy ? "loading…" : "view"}</button>
         </form>
       ) : (
         <p>{rows.length} turns across {ids.length} sessions.{" "}
-          <button onClick={() => load()}>refresh</button>
+          <button onClick={() => load()} disabled={busy}>{busy ? "loading…" : "refresh"}</button>
         </p>
       )}
       {err && <p style={{ color: "crimson" }}>{err}</p>}
@@ -68,13 +96,15 @@ export default function Admin() {
             >
               <b>{id.slice(0, 8)}</b> · {turns.length} turns · {first.ip ?? "?"} · {geo || "unknown geo"} ·{" "}
               {new Date(first.created_at).toLocaleString()}
+              <br />
+              <span style={{ fontSize: 12, color: "#555" }}>📱 {device(first.user_agent)}</span>
             </button>
             {open[id] && (
               <div style={{ padding: 12 }}>
                 {[...turns].reverse().map((t) => (
                   <div key={t.id} style={{ marginBottom: 16, borderTop: "1px solid #eee", paddingTop: 8 }}>
                     <div style={{ fontSize: 12, color: "#555" }}>
-                      #{t.id} · {new Date(t.created_at).toLocaleString()} · {t.model}
+                      #{t.id} · {new Date(t.created_at).toLocaleString()} · {t.model} · {device(t.user_agent)}
                     </div>
                     <div style={{ background: "#0a6681", color: "#fff", padding: 8, borderRadius: 8, margin: "6px 0", whiteSpace: "pre-wrap" }}>
                       {t.question}
