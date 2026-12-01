@@ -56,6 +56,20 @@ export default function Admin() {
     }
   }
 
+  async function del(id) {
+    if (!confirm("Delete this session's logs forever?")) return;
+    try {
+      const res = await fetch(`/api/admin/logs?session=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${pw}` },
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setRows(rows.filter((r) => r.session_id !== id));
+    } catch (ex) {
+      setErr(`delete failed: ${ex.message}`);
+    }
+  };
+
   const sessions = {};
   for (const r of rows ?? []) {
     (sessions[r.session_id] ??= []).push(r);
@@ -65,7 +79,7 @@ export default function Admin() {
   );
 
   return (
-    <main style={{ maxWidth: 900, margin: "0 auto", padding: 20, fontFamily: "system-ui, sans-serif" }}>
+    <div className="admin" style={{ maxWidth: 900, margin: "0 auto", padding: 20, paddingBottom: 60, fontFamily: "system-ui, sans-serif" }}>
       <h1>sam.ai admin</h1>
       {!rows ? (
         <form onSubmit={load} style={{ display: "flex", gap: 8 }}>
@@ -90,15 +104,23 @@ export default function Admin() {
         const geo = [first.city, first.region, first.country].filter(Boolean).join(", ");
         return (
           <div key={id} style={{ border: "1px solid #ccc", borderRadius: 10, margin: "12px 0", overflow: "hidden" }}>
-            <button
+            <div
               onClick={() => setOpen((o) => ({ ...o, [id]: !o[id] }))}
-              style={{ width: "100%", textAlign: "left", padding: 12, background: "#eef6fb", border: 0 }}
+              style={{ width: "100%", textAlign: "left", padding: 12, background: "#eef6fb", cursor: "pointer" }}
             >
+              <span style={{ float: "right" }}>
+                <button
+                  onClick={(e) => { e.stopPropagation(); del(id); }}
+                  style={{ fontSize: 12, padding: "4px 10px", borderRadius: 6, border: "1px solid #c00", background: "#fff", color: "#c00" }}
+                >
+                  delete
+                </button>
+              </span>
               <b>{id.slice(0, 8)}</b> · {turns.length} turns · {first.ip ?? "?"} · {geo || "unknown geo"} ·{" "}
               {new Date(first.created_at).toLocaleString()}
               <br />
               <span style={{ fontSize: 12, color: "#555" }}>📱 {device(first.user_agent)}</span>
-            </button>
+            </div>
             {open[id] && (
               <div style={{ padding: 12 }}>
                 {[...turns].reverse().map((t) => (
@@ -120,6 +142,6 @@ export default function Admin() {
           </div>
         );
       })}
-    </main>
+    </div>
   );
 }
