@@ -1,7 +1,7 @@
 import "./globals.css";
 import { SITE_HOST } from "../lib/site";
 
-const description = "talk to sameer. He and AI are one. ask him about trains, lead pipes, smash, code, whatever";
+const description = "sameer in chat: trains, smash, code, and a suspiciously long take about public transit";
 
 export const metadata = {
   metadataBase: new URL(`https://${SITE_HOST}`),
