@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 
 const STARTERS = [
-  "Why are trains important and awesome?",
-  "Why does fixing lead in the water supply matter?",
-  "How can Joker win against Palutena in Smash Ultimate?",
+  "why are trains so important",
+  "why should we care about lead in the water",
+  "how does joker beat palutena",
 ];
 
 // Turns ```code``` into <pre> and URLs into links. Everything else is plain text.
@@ -70,21 +70,21 @@ export default function Home() {
           </button>
           {menu && (
             <ul onClick={() => setMenu(false)}>
-              <li className="active">Sameer 1.0 (Buffalo) ✓<small>Our smartest Sameer</small></li>
-              <li className="off">Sameer 2.0<small>Coming soon</small></li>
-              <li className="off">Sameer Pro<small>Requires lead-free water</small></li>
+              <li className="active">Sameer 1.0 (Buffalo) ✓<small>the only sameer</small></li>
+              <li className="off">Sameer 2.0<small>after i graduate</small></li>
+              <li className="off">Sameer Pro<small>needs lead free water first</small></li>
             </ul>
           )}
         </div>
-        <button className="new" onClick={() => { if (!busy) setMessages([]); }}>＋ New chat</button>
+        <button className="new" onClick={() => { if (!busy) setMessages([]); }}>＋ new chat</button>
       </header>
 
       <section className="chat">
         {messages.length === 0 ? (
           <div className="welcome">
-            <div className="logo">S</div>
-            <h1>What can I help you with?</h1>
-            <p>Ask me about trains, transit, lead pipes, Smash Bros, code, or politics.</p>
+            <img className="logo" src="/pfp.jpg" alt="Sameer" />
+            <h1>yo whats up</h1>
+            <p>ask me about trains, lead pipes, smash, code, politics, whatever</p>
             <div className="starters">
               {STARTERS.map((s) => (
                 <button key={s} onClick={() => send(s)}>{s}</button>
@@ -94,9 +94,9 @@ export default function Home() {
         ) : (
           messages.map((m, i) => (
             <div key={i} className={`msg ${m.role}`}>
-              {m.role === "assistant" && <div className="avatar">S</div>}
+              {m.role === "assistant" && <img className="avatar" src="/pfp.jpg" alt="" />}
               <div className="bubble">
-                {m.content ? <Rich text={m.content} /> : <span className="dots">thinking</span>}
+                {m.content ? <Rich text={m.content} /> : <span className="dots">sameer is typing...</span>}
               </div>
             </div>
           ))
@@ -108,8 +108,9 @@ export default function Home() {
         <div className="box">
           <textarea
             rows={1}
+            enterKeyHint="send"
             value={input}
-            placeholder="Message sam.ai"
+            placeholder="text sameer"
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); }
