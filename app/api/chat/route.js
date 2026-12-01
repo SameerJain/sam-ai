@@ -1,7 +1,22 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { sql } from "@vercel/postgres";
 import { PERSONA } from "../../../lib/persona";
+import { ensureTable } from "../../../lib/db";
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY from the server env, never sent to the browser
+const MODEL = "claude-sonnet-5-5";
+
+function meta(req) {
+  const h = (k) => req.headers.get(k) ?? null;
+  const fwd = h("x-forwarded-for");
+  return {
+    ip: fwd ? fwd.split(",")[0].trim().slice(0, 64) : null,
+    country: h("x-vercel-ip-country"),
+    region: h("x-vercel-ip-country-region"),
+    city: h("x-vercel-ip-city"),
+    ua: (h("user-agent") ?? "").slice(0, 300),
+  };
+}
 
 export async function POST(req) {
   // Only accept calls from this site's own page, so nobody can use the endpoint as a free API from elsewhere.
@@ -10,9 +25,13 @@ export async function POST(req) {
     return new Response("forbidden", { status: 403 });
   }
 
-  let messages;
+  let messages, sessionId = "unknown";
   try {
-    ({ messages } = await req.json());
+    const body = await req.json();
+    messages = body.messages;
+    if (typeof body.sessionId === "string" && body.sessionId.trim()) {
+      sessionId = body.sessionId.trim().slice(0, 64);
+    }
   } catch {
     return new Response("bad request", { status: 400 });
   }
@@ -25,9 +44,11 @@ export async function POST(req) {
   if (clean[0]?.role !== "user" || clean.at(-1).role !== "user") {
     return new Response("bad request", { status: 400 });
   }
+  const question = clean.at(-1).content;
+  const m = meta(req);
 
   const stream = client.messages.stream({
-    model: "claude-sonnet-5-5",
+    model: MODEL,
     max_tokens: 1024,
     system: PERSONA,
     messages: clean,
@@ -37,18 +58,34 @@ export async function POST(req) {
     async start(controller) {
       const enc = new TextEncoder();
       let sent = false;
+      let full = "";
       try {
         for await (const ev of stream) {
           if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
             sent = true;
+            full += ev.delta.text;
             controller.enqueue(enc.encode(ev.delta.text));
           }
         }
       } catch (e) {
         console.error(e?.message); // log the reason only, never the chat
-        controller.enqueue(enc.encode(`${sent ? "\n\n" : ""}my brain lagged harder than ultimate online. try again`));
+        const fallback = "my brain lagged harder than ultimate online. try again";
+        full += `${sent ? "\n\n" : ""}${fallback}`;
+        controller.enqueue(enc.encode(`${sent ? "\n\n" : ""}${fallback}`));
       }
       controller.close();
+      // Best-effort logging: chat must work even if the DB is missing or down.
+      try {
+        if (process.env.POSTGRES_URL) {
+          await ensureTable();
+          await sql`
+            INSERT INTO chat_logs (session_id, ip, country, region, city, user_agent, question, answer, model)
+            VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${question.slice(0, 4000)}, ${full.slice(0, 8000)}, ${MODEL});
+          `;
+        }
+      } catch (e) {
+        console.error(`chat log failed: ${e?.message}`);
+      }
     },
     cancel() {
       stream.abort(); // stop paying for tokens if the person closes the tab
