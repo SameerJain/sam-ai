@@ -74,17 +74,23 @@ export async function POST(req) {
       }
       controller.close();
       // Best-effort logging: chat must work even if the DB is missing or down.
-      try {
-        if (hasDb()) {
-          await ensureTable();
-          const sql = getSql();
-          await sql`
-            INSERT INTO chat_logs (session_id, ip, country, region, city, user_agent, question, answer, model)
-            VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${question.slice(0, 4000)}, ${full.slice(0, 8000)}, ${MODEL});
-          `;
+      // One retry, since serverless cold starts sometimes eat the first connection.
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          if (hasDb()) {
+            await ensureTable();
+            const sql = getSql();
+            await sql`
+              INSERT INTO chat_logs (session_id, ip, country, region, city, user_agent, question, answer, model)
+              VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${question.slice(0, 4000)}, ${full.slice(0, 8000)}, ${MODEL});
+            `;
+          }
+          break;
+        } catch (e) {
+          console.error(`chat log failed (attempt ${attempt}): ${e?.message}`);
+          if (attempt === 2) break;
+          await new Promise((r) => setTimeout(r, 1500));
         }
-      } catch (e) {
-        console.error(`chat log failed: ${e?.message}`);
       }
     },
     cancel() {
