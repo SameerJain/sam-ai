@@ -27,7 +27,7 @@ export async function POST(req) {
   }
 
   const stream = client.messages.stream({
-    model: "claude-haiku-5-5",
+    model: "claude-sonnet-5-5",
     max_tokens: 1024,
     system: PERSONA,
     messages: clean,
