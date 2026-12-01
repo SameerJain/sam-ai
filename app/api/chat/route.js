@@ -1,7 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { sql } from "@vercel/postgres";
 import { PERSONA } from "../../../lib/persona";
-import { ensureTable } from "../../../lib/db";
+import { ensureTable, getSql, hasDb } from "../../../lib/db";
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY from the server env, never sent to the browser
 const MODEL = "claude-sonnet-5-5";
@@ -76,8 +75,9 @@ export async function POST(req) {
       controller.close();
       // Best-effort logging: chat must work even if the DB is missing or down.
       try {
-        if (process.env.POSTGRES_URL) {
+        if (hasDb()) {
           await ensureTable();
+          const sql = getSql();
           await sql`
             INSERT INTO chat_logs (session_id, ip, country, region, city, user_agent, question, answer, model)
             VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${question.slice(0, 4000)}, ${full.slice(0, 8000)}, ${MODEL});
