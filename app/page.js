@@ -86,7 +86,7 @@ export default function Home() {
         {messages.length === 0 ? (
           <div className="welcome">
             <img className="logo" src="/pfp.jpg" alt="Sameer" />
-            <h1>yo whats up</h1>
+            <h1>I have become an AI now</h1>
             <p>ask me about trains, lead pipes, smash, code, whatever</p>
             <div className="starters">
               {STARTERS.map((s) => (
