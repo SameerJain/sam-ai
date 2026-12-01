@@ -51,7 +51,10 @@ export default function Admin() {
           <button disabled={busy || !pw} style={{ padding: "10px 16px" }}>{busy ? "..." : "view"}</button>
         </form>
       ) : (
-        <p>{rows.length} turns across {ids.length} sessions. <button onClick={() => setRows(null)}>lock</button></p>
+        <p>{rows.length} turns across {ids.length} sessions.{" "}
+          <button onClick={() => load()}>refresh</button>{" "}
+          <button onClick={() => { setRows(null); setPw(""); }}>lock</button>
+        </p>
       )}
       {err && <p style={{ color: "crimson" }}>{err}</p>}
       {ids.map((id) => {
