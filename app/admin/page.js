@@ -126,7 +126,7 @@ export default function Admin() {
                 {[...turns].reverse().map((t) => (
                   <div key={t.id} style={{ marginBottom: 16, borderTop: "1px solid #eee", paddingTop: 8 }}>
                     <div style={{ fontSize: 12, color: "#555" }}>
-                      #{t.id} · {new Date(t.created_at).toLocaleString()} · {t.model} · {device(t.user_agent)}
+                      #{t.id} · {new Date(t.created_at).toLocaleString()} · {device(t.user_agent)}
                     </div>
                     <div style={{ background: "#0a6681", color: "#fff", padding: 8, borderRadius: 8, margin: "6px 0", whiteSpace: "pre-wrap" }}>
                       {t.question}
