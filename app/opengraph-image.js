@@ -22,7 +22,7 @@ export default async function Image() {
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ fontSize: 110, fontWeight: 800 }}>sam.ai</div>
           <div style={{ fontSize: 40, color: "#b9e2f5" }}>Sameer 1.0 (Buffalo)</div>
-          <div style={{ fontSize: 36, marginTop: 30 }}>yo whats up. ask me about trains</div>
+          <div style={{ fontSize: 36, marginTop: 30 }}>I have become an AI now. ask me about trains</div>
         </div>
       </div>
     ),
