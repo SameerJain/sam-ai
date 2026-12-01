@@ -1,9 +1,10 @@
 import "./globals.css";
+import { SITE_HOST } from "../lib/site";
 
 const description = "talk to sameer. he is definitely not an ai. ask him about trains, lead pipes, smash, code or politics";
 
 export const metadata = {
-  metadataBase: new URL("https://sam-ai.vercel.app"),
+  metadataBase: new URL(`https://${SITE_HOST}`),
   title: "sam.ai",
   description,
   icons: { icon: "/pfp.jpg", apple: "/pfp.jpg" },
