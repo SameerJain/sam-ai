@@ -74,7 +74,7 @@ export default function Home() {
           {menu && (
             <ul onClick={() => setMenu(false)}>
               <li className="active">Sameer 1.0 (Buffalo) ✓<small>the only sameer</small></li>
-              <li className="off">Sameer 2.0<small>after i graduate</small></li>
+              <li className="off">Sameer 2.0<small>after i become the singularity</small></li>
               <li className="off">Sameer Pro<small>needs lead free water first</small></li>
             </ul>
           )}
