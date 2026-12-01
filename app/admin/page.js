@@ -52,8 +52,7 @@ export default function Admin() {
         </form>
       ) : (
         <p>{rows.length} turns across {ids.length} sessions.{" "}
-          <button onClick={() => load()}>refresh</button>{" "}
-          <button onClick={() => { setRows(null); setPw(""); }}>lock</button>
+          <button onClick={() => load()}>refresh</button>
         </p>
       )}
       {err && <p style={{ color: "crimson" }}>{err}</p>}
