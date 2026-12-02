@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { PERSONA } from "../../../lib/persona";
+import { samatrackerContext } from "../../../lib/samatracker";
 import { ensureTable, getSql, hasDb } from "../../../lib/db";
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY from the server env, never sent to the browser
@@ -46,10 +47,18 @@ export async function POST(req) {
   const question = clean.at(-1).content;
   const m = meta(req);
 
+  // Buffalo locals first: Samatracker cache when a tag/person is mentioned.
+  // Best-effort, never blocks chat on failure.
+  let system = PERSONA;
+  try {
+    const extra = await samatrackerContext(question);
+    if (extra) system += `\n\n${extra}`;
+  } catch {}
+
   const stream = client.messages.stream({
     model: MODEL,
     max_tokens: 1024,
-    system: PERSONA,
+    system,
     messages: clean,
     tools: [
       {
