@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { PERSONA } from "../../../lib/persona";
 import { MAX_ANSWER_CHARS, MAX_HISTORY_MESSAGES, MAX_INPUT_CHARS, MAX_OUTPUT_TOKENS } from "../../../lib/limits";
 import { samatrackerContext } from "../../../lib/samatracker";
-import { ensureTable, getSql, hasDb } from "../../../lib/db";
+import { ensureTable, hasDb, withTimeout } from "../../../lib/db";
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY from the server env, never sent to the browser
 const MODEL = "claude-sonnet-5-5";
@@ -133,12 +133,13 @@ export async function POST(req) {
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
           if (hasDb()) {
-            await ensureTable();
-            const sql = getSql();
-            await sql`
+            await withTimeout(async (sql) => {
+              await ensureTable();
+              await sql`
               INSERT INTO chat_logs (session_id, ip, country, region, city, user_agent, question, answer, model)
               VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${question.slice(0, MAX_INPUT_CHARS)}, ${full.slice(0, MAX_ANSWER_CHARS)}, ${MODEL});
             `;
+            });
           }
           break;
         } catch (e) {
