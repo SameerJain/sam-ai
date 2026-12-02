@@ -17,7 +17,7 @@ export default async function Image() {
         height: "100%",
         display: "flex",
         position: "relative",
-        background: "#0b4a6b",
+        background: "#0a3d7a",
       }}
     >
       <div
@@ -27,7 +27,7 @@ export default async function Image() {
           left: 0,
           right: 0,
           height: 145,
-          background: "#b9e2f5",
+          background: "#b9d9ff",
         }}
       />
 
@@ -50,8 +50,8 @@ export default async function Image() {
             display: "flex",
             flexShrink: 0,
             borderRadius: 110,
-            border: "8px solid #b9e2f5",
-            background: "#0e8fa8",
+            border: "8px solid #b9d9ff",
+            background: "#007aff",
             overflow: "hidden",
           }}
         >
@@ -62,7 +62,7 @@ export default async function Image() {
           <div style={{ fontSize: 82, fontWeight: 700, color: "#e6f6ff", lineHeight: 1 }}>
             sam.ai
           </div>
-          <div style={{ marginTop: 12, fontSize: 27, color: "#b9e2f5" }}>
+          <div style={{ marginTop: 12, fontSize: 27, color: "#b9d9ff" }}>
             Sameer 1.0 (Buffalo)
           </div>
           <div
@@ -72,8 +72,8 @@ export default async function Image() {
               padding: "18px 24px",
               borderRadius: 18,
               borderBottomLeftRadius: 4,
-              background: "#e6f6ff",
-              color: "#0b2f45",
+              background: "#ffffff",
+              color: "#0a2540",
               fontSize: 42,
               fontWeight: 600,
               whiteSpace: "nowrap",
@@ -96,18 +96,18 @@ export default async function Image() {
           gap: 28,
         }}
       >
-        <div style={{ display: "flex", width: 190, fontSize: 24, fontWeight: 700, color: "#0b2f45" }}>
+        <div style={{ display: "flex", width: 190, fontSize: 24, fontWeight: 700, color: "#0a2540" }}>
           ask about
         </div>
         <div style={{ display: "flex", flexDirection: "column", flex: 1, gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={{ width: 14, height: 14, borderRadius: 7, background: "#0e8fa8" }} />
-            <div style={{ height: 4, flex: 1, background: "#0e8fa8" }} />
-            <div style={{ width: 14, height: 14, borderRadius: 7, background: "#0e8fa8" }} />
-            <div style={{ height: 4, flex: 1, background: "#0e8fa8" }} />
-            <div style={{ width: 14, height: 14, borderRadius: 7, background: "#0e8fa8" }} />
+            <div style={{ width: 14, height: 14, borderRadius: 7, background: "#007aff" }} />
+            <div style={{ height: 4, flex: 1, background: "#007aff" }} />
+            <div style={{ width: 14, height: 14, borderRadius: 7, background: "#007aff" }} />
+            <div style={{ height: 4, flex: 1, background: "#007aff" }} />
+            <div style={{ width: 14, height: 14, borderRadius: 7, background: "#007aff" }} />
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 21, color: "#0b2f45" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 21, color: "#0a2540" }}>
             <div>trains</div>
             <div>smash</div>
             <div>code</div>
