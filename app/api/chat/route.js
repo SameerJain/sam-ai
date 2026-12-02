@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { PERSONA } from "../../../lib/persona";
+import { MAX_ANSWER_CHARS, MAX_HISTORY_MESSAGES, MAX_INPUT_CHARS, MAX_OUTPUT_TOKENS } from "../../../lib/limits";
 import { samatrackerContext } from "../../../lib/samatracker";
 import { ensureTable, getSql, hasDb } from "../../../lib/db";
 
@@ -39,8 +40,8 @@ export async function POST(req) {
   // Only pass plain user/assistant text through, so the page can't inject a system prompt or other content types.
   const clean = (Array.isArray(messages) ? messages : [])
     .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string" && m.content.trim())
-    .slice(-30)
-    .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
+    .slice(-MAX_HISTORY_MESSAGES)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_INPUT_CHARS) }));
   if (clean[0]?.role !== "user" || clean.at(-1).role !== "user") {
     return new Response("bad request", { status: 400 });
   }
@@ -57,7 +58,7 @@ export async function POST(req) {
 
   const stream = client.messages.stream({
     model: MODEL,
-    max_tokens: 1024,
+    max_tokens: MAX_OUTPUT_TOKENS,
     system,
     messages: clean,
     tools: [
@@ -122,7 +123,7 @@ export async function POST(req) {
             const sql = getSql();
             await sql`
               INSERT INTO chat_logs (session_id, ip, country, region, city, user_agent, question, answer, model)
-              VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${question.slice(0, 4000)}, ${full.slice(0, 8000)}, ${MODEL});
+              VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${question.slice(0, MAX_INPUT_CHARS)}, ${full.slice(0, MAX_ANSWER_CHARS)}, ${MODEL});
             `;
           }
           break;

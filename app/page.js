@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { MAX_ANSWER_CHARS, MAX_HISTORY_MESSAGES, MAX_INPUT_CHARS } from "../lib/limits";
 
 const STARTERS = [
   "why are trains so important",
@@ -37,9 +38,9 @@ export default function Home() {
   }, [messages]);
 
   async function send(text) {
-    text = text.trim();
+    text = text.trim().slice(0, MAX_INPUT_CHARS);
     if (!text || busy) return;
-    const history = [...messages, { role: "user", content: text }];
+    const history = [...messages, { role: "user", content: text }].slice(-MAX_HISTORY_MESSAGES);
     setMessages([...history, { role: "assistant", content: "" }]);
     setInput("");
     setBusy(true);
@@ -56,7 +57,7 @@ export default function Home() {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        reply += dec.decode(value, { stream: true });
+        reply = (reply + dec.decode(value, { stream: true })).slice(0, MAX_ANSWER_CHARS);
         setMessages([...history, { role: "assistant", content: reply }]);
       }
     } catch {
@@ -116,7 +117,8 @@ export default function Home() {
             enterKeyHint="send"
             value={input}
             placeholder="ask anything…"
-            onChange={(e) => setInput(e.target.value)}
+            maxLength={MAX_INPUT_CHARS}
+            onChange={(e) => setInput(e.target.value.slice(0, MAX_INPUT_CHARS))}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); }
             }}
