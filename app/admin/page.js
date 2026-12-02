@@ -75,7 +75,7 @@ export default function Admin() {
     (sessions[r.session_id] ??= []).push(r);
   }
   const ids = Object.keys(sessions).sort(
-    (a, b) => new Date(sessions[b][0].created_at) - new Date(sessions[a].created_at)
+    (a, b) => new Date(sessions[b][0].created_at) - new Date(sessions[a][0].created_at)
   );
 
   return (
