@@ -59,11 +59,12 @@ header {
 .welcome h1 { margin: 0 0 6px; font-size: 30px; color: var(--navy); }
 .welcome p { color: var(--muted); margin: 0 0 24px; }
 .starters { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.try { color: var(--muted); font-size: 13px; margin: 18px 0 8px; }
 .starters button {
-  text-align: left; padding: 14px; border-radius: 8px; color: var(--ink);
-  background: var(--panel); border: 1px solid var(--line);
+  text-align: left; padding: 10px 16px; border-radius: 999px; font-size: 14px;
+  color: var(--muted); background: rgb(255 255 255 / 0.35); border: 1px dashed var(--teal);
 }
-.starters button:hover { border-color: var(--teal); background: #c6e8f7; }
+.starters button:hover { border-style: solid; color: var(--ink); background: rgb(255 255 255 / 0.65); }
 
 .msg { display: flex; gap: 12px; margin-bottom: 20px; }
 .msg.user { justify-content: flex-end; }
@@ -76,8 +77,12 @@ header {
   white-space: pre; overflow-x: auto; background: var(--ink); color: #d7effa;
   padding: 12px; border-radius: 8px; font-size: 14px;
 }
-.dots { color: var(--muted); font-style: italic; animation: pulse 1s infinite alternate; }
-@keyframes pulse { to { opacity: 0.35; } }
+.bubble:has(> .typing) { background: none; padding: 0; }
+.typing { display: inline-flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 13px 16px; }
+.typing i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: 0.3; animation: tbounce 1.3s infinite; }
+.typing i:nth-child(2) { animation-delay: 0.18s; }
+.typing i:nth-child(3) { animation-delay: 0.36s; }
+@keyframes tbounce { 0%, 60%, 100% { opacity: 0.3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
 
 form { padding: 0 16px 10px; width: 100%; max-width: 780px; margin: 0 auto; }
 .box {
