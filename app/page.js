@@ -87,7 +87,7 @@ export default function Home() {
           <div className="welcome">
             <img className="logo" src="/pfp.jpg" alt="Sameer" />
             <h1>I have become an AI now</h1>
-            <p>ask me about trains, lead pipes, smash, code, whatever</p>
+            <p>type <b>anything</b> below and hit send — or tap one of these to start:</p>
             <div className="starters">
               {STARTERS.map((s) => (
                 <button key={s} onClick={() => send(s)}>{s}</button>
@@ -113,7 +113,7 @@ export default function Home() {
             rows={1}
             enterKeyHint="send"
             value={input}
-            placeholder="text sameer"
+            placeholder="ask anything…"
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); }
