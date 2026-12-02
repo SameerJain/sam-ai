@@ -88,6 +88,7 @@ export default function Home() {
             <img className="logo" src="/pfp.jpg" alt="Sameer" />
             <h1>I have become an AI now</h1>
             <p>type <b>anything</b> below and hit send — or tap one of these to start:</p>
+            <p className="try">just ideas, not the whole menu ↓</p>
             <div className="starters">
               {STARTERS.map((s) => (
                 <button key={s} onClick={() => send(s)}>{s}</button>
@@ -99,7 +100,7 @@ export default function Home() {
             <div key={i} className={`msg ${m.role}`}>
               {m.role === "assistant" && <img className="avatar" src="/pfp.jpg" alt="" />}
               <div className="bubble">
-                {m.content ? <Rich text={m.content} /> : <span className="dots">sameer is typing...</span>}
+                {m.content ? <Rich text={m.content} /> : <span className="typing"><i /><i /><i /></span>}
               </div>
             </div>
           ))
