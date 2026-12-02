@@ -49,6 +49,7 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: history, sessionId }),
       });
+      if (!res.ok) throw new Error(res.status);
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let reply = "";
