@@ -83,6 +83,20 @@ export async function POST(req) {
             controller.enqueue(enc.encode(ev.delta.text));
           }
         }
+        const result = await stream.finalMessage();
+        const citations = Array.from(
+          new Map(
+            result.content
+              .flatMap((block) => (block.type === "text" ? block.citations ?? [] : []))
+              .filter((citation) => citation.type === "web_search_result_location" && citation.url && !full.includes(citation.url))
+              .map((citation) => [citation.url, citation])
+          ).values()
+        ).slice(0, 5);
+        if (citations.length) {
+          const refs = `\n\nsources:\n${citations.map((citation) => `${citation.title ? `${citation.title}: ` : ""}${citation.url}`).join("\n")}`;
+          full += refs;
+          controller.enqueue(enc.encode(refs));
+        }
       } catch (e) {
         console.error(e?.message); // log the reason only, never the chat
         const fallback = "my brain lagged harder than ultimate online. try again";
