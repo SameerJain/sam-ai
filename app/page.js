@@ -1,6 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
+const STARTERS = [
+  "why are trains so important",
+  "why should we care about lead in the water",
+  "how does joker beat palutena",
+];
+
 // Turns ```code``` into <pre> and URLs into links. Everything else is plain text.
 function Rich({ text }) {
   return text.split(/```\w*\n?/).map((part, i) =>
@@ -82,6 +88,12 @@ export default function Home() {
             <img className="logo" src="/pfp.jpg" alt="Sameer" />
             <h1>I have become an AI now</h1>
             <p>type <b>anything</b> below and hit send</p>
+            <p className="try">just ideas, not the whole menu ↓</p>
+            <div className="starters">
+              {STARTERS.map((s) => (
+                <button key={s} onClick={() => send(s)}>{s}</button>
+              ))}
+            </div>
           </div>
         ) : (
           messages.map((m, i) => (

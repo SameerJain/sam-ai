@@ -58,6 +58,13 @@ header {
 .logo { width: 76px; height: 76px; margin: 0 auto 12px; }
 .welcome h1 { margin: 0 0 6px; font-size: 30px; color: var(--navy); }
 .welcome p { color: var(--muted); margin: 0; }
+.try { color: var(--muted); font-size: 13px; margin: 18px 0 8px; }
+.starters { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); width: 100%; }
+.starters button {
+  text-align: left; padding: 12px 14px; border-radius: 8px; font-size: 14px;
+  color: var(--muted); background: rgb(255 255 255 / 0.35); border: 1px dashed var(--teal);
+}
+.starters button:hover { border-style: solid; color: var(--ink); background: rgb(255 255 255 / 0.65); }
 
 .msg { display: flex; gap: 12px; margin-bottom: 20px; }
 .msg.user { justify-content: flex-end; }
@@ -111,6 +118,7 @@ form { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   .chat { padding: 16px 12px; }
   .welcome { margin-top: 6vh; }
   .welcome h1 { font-size: 26px; }
+  .starters { grid-template-columns: 1fr; }
   .msg { gap: 8px; }
   .avatar { width: 28px; height: 28px; }
   .msg.user .bubble { max-width: 85%; }
