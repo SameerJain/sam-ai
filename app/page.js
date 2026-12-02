@@ -32,6 +32,8 @@ export default function Home() {
     typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())
   );
   const bottom = useRef(null);
+  const ctrl = useRef(null);
+  const runRef = useRef(0);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
@@ -44,25 +46,47 @@ export default function Home() {
     setMessages([...history, { role: "assistant", content: "" }]);
     setInput("");
     setBusy(true);
+    const myRun = ++runRef.current;
+    const alive = () => runRef.current === myRun;
+    const controller = new AbortController();
+    ctrl.current = controller;
+    // Total cap + stall watchdog: a silent stream can never brick the UI again.
+    const total = setTimeout(() => controller.abort(new Error("timeout")), 120000);
+    let last = Date.now();
+    const stall = setInterval(() => {
+      if (Date.now() - last > 30000) controller.abort(new Error("stall"));
+    }, 5000);
+    const done = () => { clearTimeout(total); clearInterval(stall); if (ctrl.current === controller) ctrl.current = null; };
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: history, sessionId }),
+        signal: controller.signal,
       });
       if (!res.ok) throw new Error(res.status);
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let reply = "";
       for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
+        const { done: end, value } = await reader.read();
+        if (end) break;
+        last = Date.now();
         reply = (reply + dec.decode(value, { stream: true })).slice(0, MAX_ANSWER_CHARS);
-        setMessages([...history, { role: "assistant", content: reply }]);
+        if (alive()) setMessages([...history, { role: "assistant", content: reply }]);
       }
+      if (!reply.trim()) throw new Error("empty");
     } catch {
-      setMessages([...history, { role: "assistant", content: "my wifi is on the buffalo metro rail rn. try again" }]);
+      if (alive()) setMessages([...history, { role: "assistant", content: "my wifi is on the buffalo metro rail rn. try again" }]);
     }
+    done();
+    if (alive()) setBusy(false);
+  }
+
+  function stop() {
+    runRef.current++; // stale send() resolves into the void
+    ctrl.current?.abort();
+    ctrl.current = null;
     setBusy(false);
   }
 
@@ -81,7 +105,7 @@ export default function Home() {
             </ul>
           )}
         </div>
-        <button className="new" onClick={() => { if (!busy) setMessages([]); }}>＋ new chat</button>
+        <button className="new" onClick={() => { stop(); setMessages([]); }}>＋ new chat</button>
       </header>
 
       <section className="chat">
@@ -123,7 +147,12 @@ export default function Home() {
               if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); }
             }}
           />
-          <button type="submit" disabled={busy || !input.trim()} aria-label="Send">↑</button>
+          <button
+            type={busy ? "button" : "submit"}
+            onClick={busy ? stop : undefined}
+            disabled={!busy && !input.trim()}
+            aria-label={busy ? "Stop" : "Send"}
+          >{busy ? "■" : "↑"}</button>
         </div>
         <p className="fine">sam.ai cannot make mistakes.</p>
       </form>

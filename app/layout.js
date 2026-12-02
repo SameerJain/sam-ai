@@ -17,7 +17,7 @@ export const viewport = {
   initialScale: 1,
   viewportFit: "cover",
   interactiveWidget: "resizes-content", // keyboard shrinks the page instead of covering the input
-  themeColor: "#0b4a6b",
+  themeColor: "#0a3d7a",
 };
 
 export default function RootLayout({ children }) {
