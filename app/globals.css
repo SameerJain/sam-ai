@@ -1,13 +1,13 @@
 :root {
-  --bg: #b9e2f5;
-  --bg-deep: #8fcbe8;
-  --panel: #d7effa;
-  --ink: #0b2f45;
-  --muted: #2f6383;
-  --teal: #0e8fa8;
-  --teal-dark: #0a6681;
-  --navy: #0b4a6b;
-  --line: #8ec5df;
+  --bg: #b9d9ff;
+  --bg-deep: #86bdf5;
+  --panel: #ffffff;
+  --ink: #0a2540;
+  --muted: #4d6f8f;
+  --teal: #007aff;
+  --teal-dark: #007aff;
+  --navy: #0a3d7a;
+  --line: #9cc3ec;
 }
 
 * { box-sizing: border-box; }
@@ -46,7 +46,7 @@ header {
 .picker li.active { background: var(--bg); font-weight: 600; }
 .picker li.off { opacity: 0.45; }
 .new {
-  border: 1px solid #2f7fa6; background: none; color: #e6f6ff;
+  border: 1px solid #6aa5e0; background: none; color: #e6f6ff;
   border-radius: 8px; padding: 6px 12px;
 }
 .new:hover { background: rgb(255 255 255 / 0.1); }
