@@ -140,7 +140,7 @@ export default function Home() {
             rows={1}
             enterKeyHint="send"
             value={input}
-            placeholder="ask anything…"
+            placeholder="text sameer anything…"
             maxLength={MAX_INPUT_CHARS}
             onChange={(e) => setInput(e.target.value.slice(0, MAX_INPUT_CHARS))}
             onKeyDown={(e) => {
