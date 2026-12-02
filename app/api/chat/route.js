@@ -6,6 +6,7 @@ import { ensureTable, getSql, hasDb } from "../../../lib/db";
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY from the server env, never sent to the browser
 const MODEL = "claude-sonnet-5-5";
+export const maxDuration = 120; // seconds; long replies with web search outlast the default function timeout
 
 function meta(req) {
   const h = (k) => req.headers.get(k) ?? null;
@@ -42,6 +43,8 @@ export async function POST(req) {
     .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string" && m.content.trim())
     .slice(-MAX_HISTORY_MESSAGES)
     .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_INPUT_CHARS) }));
+  // Trimming the history can leave Sam's reply first, which the API rejects. Drop it so long chats keep working.
+  if (clean[0]?.role === "assistant") clean.shift();
   if (clean[0]?.role !== "user" || clean.at(-1).role !== "user") {
     return new Response("bad request", { status: 400 });
   }
@@ -56,29 +59,24 @@ export async function POST(req) {
     if (extra) system += `\n\n${extra}`;
   } catch {}
 
-  const stream = client.messages.stream({
-    model: MODEL,
-    max_tokens: MAX_OUTPUT_TOKENS,
-    system,
-    messages: clean,
-    tools: [
-      {
-        type: "web_search_20250305",
-        name: "web_search",
-        max_uses: 3,
-        ...(m.country
-          ? {
-              user_location: {
-                type: "approximate",
-                ...(m.city ? { city: m.city } : {}),
-                ...(m.region ? { region: m.region } : {}),
-                country: m.country,
-              },
-            }
-          : {}),
-      },
-    ],
-  });
+  const tools = [
+    {
+      type: "web_search_20250305",
+      name: "web_search",
+      max_uses: 3,
+      ...(m.country
+        ? {
+            user_location: {
+              type: "approximate",
+              ...(m.city ? { city: m.city } : {}),
+              ...(m.region ? { region: m.region } : {}),
+              country: m.country,
+            },
+          }
+        : {}),
+    },
+  ];
+  let stream;
 
   const body = new ReadableStream({
     async start(controller) {
@@ -86,17 +84,33 @@ export async function POST(req) {
       let sent = false;
       let full = "";
       try {
-        for await (const ev of stream) {
-          if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
-            sent = true;
-            full += ev.delta.text;
-            controller.enqueue(enc.encode(ev.delta.text));
+        let convo = clean;
+        const blocks = [];
+        let result;
+        // Web search can pause a turn midway (stop_reason "pause_turn"); resume it instead of stopping silently.
+        for (let turn = 0; turn < 3; turn++) {
+          stream = client.messages.stream({ model: MODEL, max_tokens: MAX_OUTPUT_TOKENS, system, messages: convo, tools });
+          for await (const ev of stream) {
+            if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
+              sent = true;
+              full += ev.delta.text;
+              controller.enqueue(enc.encode(ev.delta.text));
+            }
           }
+          result = await stream.finalMessage();
+          blocks.push(...result.content);
+          if (result.stop_reason !== "pause_turn") break;
+          convo = [...convo, { role: "assistant", content: result.content }];
         }
-        const result = await stream.finalMessage();
+        if (!sent) throw new Error(`empty reply (${result?.stop_reason})`);
+        if (result.stop_reason === "max_tokens") {
+          const note = "\n\n(ran out of room there, say keep going)";
+          full += note;
+          controller.enqueue(enc.encode(note));
+        }
         const citations = Array.from(
           new Map(
-            result.content
+            blocks
               .flatMap((block) => (block.type === "text" ? block.citations ?? [] : []))
               .filter((citation) => citation.type === "web_search_result_location" && citation.url && !full.includes(citation.url))
               .map((citation) => [citation.url, citation])
@@ -135,7 +149,7 @@ export async function POST(req) {
       }
     },
     cancel() {
-      stream.abort(); // stop paying for tokens if the person closes the tab
+      stream?.abort(); // stop paying for tokens if the person closes the tab
     },
   });
 
