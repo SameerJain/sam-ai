@@ -51,6 +51,23 @@ export async function POST(req) {
     max_tokens: 1024,
     system: PERSONA,
     messages: clean,
+    tools: [
+      {
+        type: "web_search_20250305",
+        name: "web_search",
+        max_uses: 3,
+        ...(m.country
+          ? {
+              user_location: {
+                type: "approximate",
+                ...(m.city ? { city: m.city } : {}),
+                ...(m.region ? { region: m.region } : {}),
+                country: m.country,
+              },
+            }
+          : {}),
+      },
+    ],
   });
 
   const body = new ReadableStream({
