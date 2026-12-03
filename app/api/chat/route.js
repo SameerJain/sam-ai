@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { after } from "next/server";
 import { PERSONA } from "../../../lib/persona";
 import { MAX_ANSWER_CHARS, MAX_HISTORY_MESSAGES, MAX_INPUT_CHARS, MAX_OUTPUT_TOKENS } from "../../../lib/limits";
 import { samatrackerContext } from "../../../lib/samatracker";
@@ -78,11 +79,19 @@ export async function POST(req) {
   ];
   let stream;
 
+  let full = "";
+  let finish;
+  const finished = new Promise((r) => (finish = r));
+
   const body = new ReadableStream({
     async start(controller) {
       const enc = new TextEncoder();
       let sent = false;
-      let full = "";
+      // Enqueue throws once the visitor has gone (tab closed, page gave up); keep going so the turn still gets logged.
+      const push = (text) => {
+        full += text;
+        try { controller.enqueue(enc.encode(text)); } catch {}
+      };
       try {
         let convo = clean;
         const blocks = [];
@@ -93,8 +102,7 @@ export async function POST(req) {
           for await (const ev of stream) {
             if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
               sent = true;
-              full += ev.delta.text;
-              controller.enqueue(enc.encode(ev.delta.text));
+              push(ev.delta.text);
             }
           }
           result = await stream.finalMessage();
@@ -104,9 +112,7 @@ export async function POST(req) {
         }
         if (!sent) throw new Error(`empty reply (${result?.stop_reason})`);
         if (result.stop_reason === "max_tokens") {
-          const note = "\n\n(ran out of room there, say keep going)";
-          full += note;
-          controller.enqueue(enc.encode(note));
+          push("\n\n(ran out of room there, say keep going)");
         }
         const citations = Array.from(
           new Map(
@@ -117,41 +123,41 @@ export async function POST(req) {
           ).values()
         ).slice(0, 5);
         if (citations.length) {
-          const refs = `\n\nsources:\n${citations.map((citation) => `${citation.title ? `${citation.title}: ` : ""}${citation.url}`).join("\n")}`;
-          full += refs;
-          controller.enqueue(enc.encode(refs));
+          push(`\n\nsources:\n${citations.map((citation) => `${citation.title ? `${citation.title}: ` : ""}${citation.url}`).join("\n")}`);
         }
       } catch (e) {
         console.error(e?.message); // log the reason only, never the chat
-        const fallback = "my brain lagged harder than ultimate online. try again";
-        full += `${sent ? "\n\n" : ""}${fallback}`;
-        controller.enqueue(enc.encode(`${sent ? "\n\n" : ""}${fallback}`));
-      }
-      controller.close();
-      // Best-effort logging: chat must work even if the DB is missing or down.
-      // One retry, since serverless cold starts sometimes eat the first connection.
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        try {
-          if (hasDb()) {
-            await withTimeout(async (sql) => {
-              await ensureTable();
-              await sql`
-              INSERT INTO chat_logs (session_id, ip, country, region, city, user_agent, question, answer, model)
-              VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${question.slice(0, MAX_INPUT_CHARS)}, ${full.slice(0, MAX_ANSWER_CHARS)}, ${MODEL});
-            `;
-            });
-          }
-          break;
-        } catch (e) {
-          console.error(`chat log failed (attempt ${attempt}): ${e?.message}`);
-          if (attempt === 2) break;
-          await new Promise((r) => setTimeout(r, 1500));
-        }
+        push(`${sent ? "\n\n" : ""}my brain lagged harder than ultimate online. try again`);
+      } finally {
+        try { controller.close(); } catch {}
+        finish();
       }
     },
     cancel() {
       stream?.abort(); // stop paying for tokens if the person closes the tab
     },
+  });
+
+  // Log the turn after the reply ends. after() keeps the serverless function alive until this finishes;
+  // before, Vercel could freeze it the moment the stream closed and the row never got written.
+  after(async () => {
+    await finished;
+    if (!hasDb()) return;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await withTimeout(async (sql) => {
+          await ensureTable();
+          await sql`
+            INSERT INTO chat_logs (session_id, ip, country, region, city, user_agent, question, answer, model)
+            VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${question.slice(0, MAX_INPUT_CHARS)}, ${full.slice(0, MAX_ANSWER_CHARS)}, ${MODEL});
+          `;
+        });
+        return;
+      } catch (e) {
+        console.error(`chat log failed (attempt ${attempt}): ${e?.message}`);
+        if (attempt === 1) await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
   });
 
   return new Response(body, {
