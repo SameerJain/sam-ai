@@ -1,13 +1,32 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { after } from "next/server";
 import { PERSONA } from "../../../lib/persona";
-import { MAX_ANSWER_CHARS, MAX_HISTORY_MESSAGES, MAX_INPUT_CHARS, MAX_OUTPUT_TOKENS } from "../../../lib/limits";
+import { MAX_ANSWER_CHARS, MAX_HISTORY_MESSAGES, MAX_IMAGE_CHARS, MAX_INPUT_CHARS, MAX_OUTPUT_TOKENS } from "../../../lib/limits";
 import { samatrackerContext } from "../../../lib/samatracker";
 import { ensureTable, hasDb, withTimeout } from "../../../lib/db";
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY from the server env, never sent to the browser
 const MODEL = "claude-sonnet-5-5";
 export const maxDuration = 120; // seconds; long replies with web search outlast the default function timeout
+
+// Cap the whole request body so a huge POST can't be parsed at all. Room for the text plus one picture.
+const MAX_BODY = 64 * 1024 + MAX_IMAGE_CHARS;
+
+// The Discord bot sends its attachment link, which Claude fetches itself. Only Discord's own CDN, so the
+// endpoint can't be pointed at any address.
+const IMAGE_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+
+function imageSource(image) {
+  if (image?.type === "url" && typeof image.url === "string" && image.url.length <= 2000) {
+    const url = URL.parse(image.url);
+    if (url?.protocol === "https:" && IMAGE_HOSTS.has(url.host)) return { type: "url", url: url.href };
+  }
+  if (image?.type === "base64" && IMAGE_TYPES.has(image.media_type) && typeof image.data === "string" && image.data.length <= MAX_IMAGE_CHARS) {
+    return { type: "base64", media_type: image.media_type, data: image.data };
+  }
+  return null;
+}
 
 function meta(req) {
   const h = (k) => req.headers.get(k) ?? null;
@@ -30,7 +49,12 @@ export async function POST(req) {
 
   let messages, sessionId = "unknown";
   try {
-    const body = await req.json();
+    if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) {
+      return new Response("too large", { status: 413 });
+    }
+    const raw = await req.text();
+    if (raw.length > MAX_BODY) return new Response("too large", { status: 413 });
+    const body = JSON.parse(raw);
     messages = body.messages;
     if (typeof body.sessionId === "string" && body.sessionId.trim()) {
       sessionId = body.sessionId.trim().slice(0, 64);
@@ -40,16 +64,23 @@ export async function POST(req) {
   }
 
   // Only pass plain user/assistant text through, so the page can't inject a system prompt or other content types.
-  const clean = (Array.isArray(messages) ? messages : [])
-    .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string" && m.content.trim())
+  // The one exception is a picture on the newest message, which can come with no text.
+  const list = Array.isArray(messages) ? messages : [];
+  const last = list.at(-1);
+  const image = last?.role === "user" ? imageSource(last.image) : null;
+  const clean = list
+    .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string" && (m.content.trim() || (m === last && image)))
     .slice(-MAX_HISTORY_MESSAGES)
     .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_INPUT_CHARS) }));
   // Trimming the history can leave Sam's reply first, which the API rejects. Drop it so long chats keep working.
   if (clean[0]?.role === "assistant") clean.shift();
-  if (clean[0]?.role !== "user" || clean.at(-1).role !== "user") {
+  if (clean[0]?.role !== "user" || clean.at(-1)?.role !== "user") {
     return new Response("bad request", { status: 400 });
   }
   const question = clean.at(-1).content;
+  if (image) {
+    clean.at(-1).content = [{ type: "image", source: image }, { type: "text", text: question.trim() || "what do you think of this" }];
+  }
   const m = meta(req);
 
   // Buffalo locals first: Samatracker cache when a tag/person is mentioned.
@@ -149,7 +180,7 @@ export async function POST(req) {
           await ensureTable();
           await sql`
             INSERT INTO chat_logs (session_id, ip, country, region, city, user_agent, question, answer, model)
-            VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${question.slice(0, MAX_INPUT_CHARS)}, ${full.slice(0, MAX_ANSWER_CHARS)}, ${MODEL});
+            VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${`${image ? "[image] " : ""}${question}`.slice(0, MAX_INPUT_CHARS)}, ${full.slice(0, MAX_ANSWER_CHARS)}, ${MODEL});
           `;
         });
         return;
