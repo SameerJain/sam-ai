@@ -100,6 +100,15 @@ textarea::placeholder { color: var(--muted); }
   background: var(--teal); color: #fff; font-size: 18px; font-weight: 700;
 }
 .box button:disabled { background: var(--line); cursor: default; }
+.box .pic { background: none; color: var(--teal); border: 1px solid var(--line); }
+.attached { position: relative; display: inline-block; margin-bottom: 8px; }
+.attached img { display: block; max-height: 96px; border-radius: 8px; border: 1px solid var(--line); }
+.attached button {
+  position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; border-radius: 50%;
+  border: 0; background: var(--navy); color: #fff; line-height: 1;
+}
+.shot { display: block; max-width: 100%; max-height: 320px; border-radius: 8px; }
+.shot:not(:last-child) { margin-bottom: 6px; }
 .fine { text-align: center; color: var(--navy); font-size: 12px; margin: 8px 0 0; }
 
 /* phones */
