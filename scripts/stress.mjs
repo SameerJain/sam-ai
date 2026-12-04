@@ -25,18 +25,19 @@ const mock = http.createServer(async (req, res) => {
   msgs.forEach((m, i) => {
     if (m.role !== "user" && m.role !== "assistant") problems.push(`role ${m.role} got through`);
     for (const part of typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content) {
-      if (part.type === "image" && i !== msgs.length - 1) problems.push("picture from an old turn was sent");
       if (part.type === "text" && part.text.length > MAX_INPUT_CHARS) problems.push(`message ${i}/${msgs.length} (${m.role}) is ${part.text.length} chars: ${JSON.stringify(part.text.slice(0, 40))}`);
       if (part.type === "text" && !part.text.isWellFormed()) problems.push(`message ${i} has half an emoji (the real API 400s on it)`);
       if (part.type !== "text" && part.type !== "image") problems.push(`${part.type} block got through`);
     }
   });
+  const images = msgs.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((p) => p.type === "image");
+  if (images.length > 1) problems.push(`${images.length} pictures sent`);
   const lastText = JSON.stringify(msgs.at(-1).content);
   if (lastText.includes("MOCK_REJECT")) {
     res.writeHead(400, { "content-type": "application/json" });
     return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "mock says no" } }));
   }
-  const img = (Array.isArray(msgs.at(-1).content) ? msgs.at(-1).content : []).find((p) => p.type === "image")?.source;
+  const img = msgs.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).find((p) => p.type === "image")?.source;
   res.writeHead(200, { "content-type": "text/event-stream" });
   const send = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
   send("message_start", { message: { id: "msg_mock", type: "message", role: "assistant", model: "mock", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
@@ -140,7 +141,7 @@ const tests = {
     check((await chat(ask("", { image: { type: "url", url: "https://cdn.discordapp.com/embed/avatars/0.png" } }))).text.includes("img=url"), "Discord picture link was dropped");
     check((await chat(ask("hi", { image: { type: "url", url: "https://169.254.169.254/latest/meta-data" } }))).status === 400, "non-Discord link was accepted");
     const old = await chat({ messages: [{ role: "user", content: "a", image: { type: "base64", media_type: "image/jpeg", data: jpeg(1000) } }, { role: "assistant", content: "b" }, { role: "user", content: "c" }] });
-    check(old.text.includes("img=none"), `picture on an old turn: ${old.text.slice(0, 60)}`);
+    check(old.text.includes("img=image/jpeg"), `picture on an old turn was dropped: ${old.text.slice(0, 60)}`);
   },
   "can't swap the system prompt or send other block types": async () => {
     const r = await chat({ messages: [
