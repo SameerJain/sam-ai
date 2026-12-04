@@ -16,7 +16,6 @@ Chatbot that answers as Sameer. Next 16 App Router + React 19, `@anthropic-ai/sd
 
 - `npm run dev` — local dev
 - `npm test` — rate limiter and request-body checks
-- `npm run stress` — after `npm run build`: fires many chats, long chats and big pictures at a local server backed by a mock Claude API (no key, no DB, no cost)
 - `npm run build` — must pass before pushing
 
 ## Where things live
@@ -33,7 +32,7 @@ Chatbot that answers as Sameer. Next 16 App Router + React 19, `@anthropic-ai/sd
 
 ## Rules
 
-- No secrets in the repo. `ANTHROPIC_API_KEY`, `POSTGRES_URL`, `ADMIN_SECRET` live in Vercel (Production scope) only; preview deploys intentionally have no chat.
+- No secrets in the repo. `ANTHROPIC_API_KEY`, `DATABASE_URL_POOLED`, `POSTGRES_URL`, `ADMIN_SECRET` live in Vercel (Production scope) only; preview deploys intentionally have no chat.
 - The owner wants every chat and reply stored in `chat_logs` and readable at `/admin` (decided 2026-12-03). Don't remove the logging or `/admin`. No accounts, and nothing saved in the visitor's browser.
 - Chat must keep working when the DB is down: logging is best-effort and swallowed.
 - Never log or echo the user's message in an error path; log the reason only.
