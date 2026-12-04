@@ -22,8 +22,6 @@ body {
 button { font: inherit; cursor: pointer; }
 
 main { display: flex; flex-direction: column; height: 100dvh; }
-/* Admin is a long scrolling document, not the chat shell: don't lock it to viewport height. */
-.admin { display: block; height: auto; min-height: 100dvh; }
 
 header {
   display: flex; justify-content: space-between; align-items: center;

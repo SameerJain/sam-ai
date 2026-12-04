@@ -54,9 +54,6 @@ export default function Home() {
   const [menu, setMenu] = useState(false);
   const [image, setImage] = useState(null);
   const picker = useRef(null);
-  const [sessionId] = useState(() =>
-    typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())
-  );
   const bottom = useRef(null);
   const ctrl = useRef(null);
   const runRef = useRef(0);
@@ -88,7 +85,7 @@ export default function Home() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: toRequest(history), sessionId }),
+        body: JSON.stringify({ messages: toRequest(history) }),
         signal: controller.signal,
       });
       if (!res.ok) throw new Error(res.status);
@@ -103,8 +100,13 @@ export default function Home() {
         if (alive()) setMessages([...history, { role: "assistant", content: reply }]);
       }
       if (!reply.trim()) throw new Error("empty");
-    } catch {
-      if (alive()) setMessages([...history, { role: "assistant", content: "my wifi is on the buffalo metro rail rn. try again" }]);
+    } catch (e) {
+      if (alive()) setMessages([...history, {
+        role: "assistant",
+        content: e?.message === "429"
+          ? "slow down, i can only yap so fast. try again in a few"
+          : "my wifi is on the buffalo metro rail rn. try again",
+      }]);
     }
     done();
     if (alive()) setBusy(false);
