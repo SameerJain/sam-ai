@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { MAX_ANSWER_CHARS, MAX_IMAGE_CHARS, MAX_IMAGE_SIDE, MAX_INPUT_CHARS, REPLY_TIMEOUT_MS } from "../lib/limits";
+import { memo, useEffect, useRef, useState } from "react";
+import { MAX_IMAGE_CHARS, MAX_IMAGE_SIDE, MAX_INPUT_CHARS, REPLY_TIMEOUT_MS } from "../lib/limits";
 import { FAILED_REPLY } from "../lib/site";
 import { chatBody } from "../lib/chat-body";
 
@@ -11,7 +11,8 @@ const STARTERS = [
 ];
 
 // Turns ```code``` into <pre> and URLs into links. Everything else is plain text.
-function Rich({ text }) {
+// memo: a streaming reply re-renders the chat many times a second; old messages don't need re-parsing.
+const Rich = memo(function Rich({ text }) {
   return text.split(/```\w*\n?/).map((part, i) =>
     i % 2 ? (
       <pre key={i}><code>{part}</code></pre>
@@ -23,7 +24,10 @@ function Rich({ text }) {
       </span>
     )
   );
-}
+});
+
+// One id per chat, so /admin shows each chat on its own. Lives in memory only, nothing is saved in the browser.
+const newSessionId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
 
 // Phone photos are several MB, so the browser shrinks them to a JPEG under the server's picture cap,
 // stepping the size down until it fits.
@@ -57,9 +61,7 @@ export default function Home() {
   const [image, setImage] = useState(null);
   const [note, setNote] = useState("");
   const picker = useRef(null);
-  const [sessionId] = useState(() =>
-    typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())
-  );
+  const [sessionId, setSessionId] = useState(newSessionId);
   const bottom = useRef(null);
   const ctrl = useRef(null);
   const runRef = useRef(0);
@@ -111,7 +113,7 @@ export default function Home() {
         const { done, value } = await reader.read();
         if (done) break;
         last = Date.now();
-        reply = (reply + dec.decode(value, { stream: true })).slice(0, MAX_ANSWER_CHARS);
+        reply += dec.decode(value, { stream: true });
         if (alive()) setMessages([...history, { role: "assistant", content: reply }]);
       }
       if (!reply.trim()) throw new Error("empty");
@@ -159,7 +161,7 @@ export default function Home() {
             </ul>
           )}
         </div>
-        <button className="new" onClick={() => { stop(); setMessages([]); }}>＋ new chat</button>
+        <button className="new" onClick={() => { stop(); setMessages([]); setSessionId(newSessionId()); }}>＋ new chat</button>
       </header>
 
       <section className="chat">

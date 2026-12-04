@@ -27,6 +27,7 @@ const mock = http.createServer(async (req, res) => {
     for (const part of typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content) {
       if (part.type === "image" && i !== msgs.length - 1) problems.push("picture from an old turn was sent");
       if (part.type === "text" && part.text.length > MAX_INPUT_CHARS) problems.push(`message ${i}/${msgs.length} (${m.role}) is ${part.text.length} chars: ${JSON.stringify(part.text.slice(0, 40))}`);
+      if (part.type === "text" && !part.text.isWellFormed()) problems.push(`message ${i} has half an emoji (the real API 400s on it)`);
       if (part.type !== "text" && part.type !== "image") problems.push(`${part.type} block got through`);
     }
   });
@@ -116,6 +117,17 @@ const tests = {
     const bad = all.filter((r) => r.status !== 200 || !r.text.includes("img=image/jpeg"));
     check(!bad.length, `${bad.length}/20 failed, e.g. ${bad[0]?.status} ${bad[0]?.text.slice(0, 80)}`);
   },
+  "emoji cut in half by the length cap": async () => {
+    const r = await chat(ask(`${"a".repeat(MAX_INPUT_CHARS - 1)}🚆 trains`));
+    check(r.status === 200 && r.text.startsWith("ok msgs=1"), `${r.status} ${r.text.slice(0, 60)}`);
+  },
+  [`admin: wrong password 403, then 429 after ${RATE_LIMIT_MAX} tries`]: async () => {
+    const ip = nextIp();
+    const all = await Promise.all(Array.from({ length: RATE_LIMIT_MAX + 5 }, () =>
+      fetch(`${SITE}/api/admin/logs`, { headers: { authorization: "Bearer guess", "x-forwarded-for": ip } }).then((r) => r.status)));
+    const no = all.filter((s) => s === 403).length, slow = all.filter((s) => s === 429).length;
+    check(no === RATE_LIMIT_MAX && slow === 5, `${no} forbidden, ${slow} rate-limited`);
+  },
   "oversized body gets 413": async () => {
     check((await chat(ask("x".repeat(3_000_000)))).status === 413, "3 MB body was accepted");
   },
@@ -162,7 +174,7 @@ const tests = {
 
 await new Promise((r) => mock.listen(MOCK, "127.0.0.1", r));
 const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(APP)], {
-  env: { ...process.env, ANTHROPIC_BASE_URL: `http://127.0.0.1:${MOCK}`, ANTHROPIC_API_KEY: "mock", POSTGRES_URL: "postgres://mock@127.0.0.1:1/none", DATABASE_URL: "", DATABASE_URL_POOLED: "" },
+  env: { ...process.env, ANTHROPIC_BASE_URL: `http://127.0.0.1:${MOCK}`, ANTHROPIC_API_KEY: "mock", ADMIN_SECRET: "stress-only", POSTGRES_URL: "postgres://mock@127.0.0.1:1/none", DATABASE_URL: "", DATABASE_URL_POOLED: "" },
   stdio: ["ignore", "pipe", "pipe"],
 });
 let logs = "";
