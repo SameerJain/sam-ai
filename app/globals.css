@@ -20,8 +20,11 @@ body {
   line-height: 1.55;
 }
 button { font: inherit; cursor: pointer; }
+input { font: inherit; } /* 16px, so iOS doesn't zoom into the field */
 
 main { display: flex; flex-direction: column; height: 100dvh; }
+/* Admin is a long scrolling document, not the chat shell: don't lock it to viewport height. */
+.admin { display: block; height: auto; min-height: 100dvh; }
 
 header {
   display: flex; justify-content: space-between; align-items: center;
@@ -108,11 +111,16 @@ textarea::placeholder { color: var(--muted); }
 .shot { display: block; max-width: 100%; max-height: 320px; border-radius: 8px; }
 .shot:not(:last-child) { margin-bottom: 6px; }
 .fine { text-align: center; color: var(--navy); font-size: 12px; margin: 8px 0 0; }
+.fine.oops { color: #b00020; font-weight: 600; }
+.retry {
+  display: block; margin-top: 8px; padding: 6px 12px; border-radius: 8px;
+  border: 1px solid var(--teal); background: none; color: var(--teal); font-size: 14px; font-weight: 600;
+}
 
 /* phones */
 html { -webkit-text-size-adjust: 100%; }
 body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
-header { padding-top: max(10px, env(safe-area-inset-top)); }
+header { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); }
 form { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 .bubble { min-width: 0; }
 .chat { -webkit-overflow-scrolling: touch; }

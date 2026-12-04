@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { MAX_ANSWER_CHARS, MAX_HISTORY_MESSAGES, MAX_IMAGE_CHARS, MAX_IMAGE_SIDE, MAX_INPUT_CHARS } from "../lib/limits";
+import { MAX_ANSWER_CHARS, MAX_IMAGE_CHARS, MAX_IMAGE_SIDE, MAX_INPUT_CHARS, REPLY_TIMEOUT_MS } from "../lib/limits";
+import { FAILED_REPLY } from "../lib/site";
+import { chatBody } from "../lib/chat-body";
 
 const STARTERS = [
   "why are trains so important",
@@ -23,28 +25,28 @@ function Rich({ text }) {
   );
 }
 
-// Phone photos are several MB, so the browser shrinks them to a JPEG that fits the request cap.
+// Phone photos are several MB, so the browser shrinks them to a JPEG under the server's picture cap,
+// stepping the size down until it fits.
 async function shrink(file) {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#fff"; // a transparent PNG would turn black as a JPEG
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const url = canvas.toDataURL("image/jpeg", 0.85);
-  return url.length <= MAX_IMAGE_CHARS ? url : canvas.toDataURL("image/jpeg", 0.6);
-}
-
-// Only the newest message sends its picture. Older ones say there was one, so the chat still reads in order.
-function toRequest(history) {
-  return history.map((m, i) =>
-    !m.image ? { role: m.role, content: m.content }
-    : i === history.length - 1 ? { role: m.role, content: m.content, image: { type: "base64", media_type: "image/jpeg", data: m.image.split(",")[1] } }
-    : { role: m.role, content: `[sent a picture] ${m.content}` }
-  );
+  try {
+    for (let side = MAX_IMAGE_SIDE; side >= 256; side = Math.round(side * 0.75)) {
+      const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff"; // a transparent PNG would turn black as a JPEG
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const url = canvas.toDataURL("image/jpeg", 0.85);
+      if (!url.startsWith("data:image/jpeg")) break; // canvas too big for this phone
+      if (url.length <= MAX_IMAGE_CHARS) return url;
+    }
+    throw new Error("picture too big");
+  } finally {
+    bitmap.close();
+  }
 }
 
 export default function Home() {
@@ -53,7 +55,11 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState(false);
   const [image, setImage] = useState(null);
+  const [note, setNote] = useState("");
   const picker = useRef(null);
+  const [sessionId] = useState(() =>
+    typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())
+  );
   const bottom = useRef(null);
   const ctrl = useRef(null);
   const runRef = useRef(0);
@@ -62,61 +68,80 @@ export default function Home() {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  async function send(text) {
+  function send(text) {
     text = text.trim().slice(0, MAX_INPUT_CHARS);
     if ((!text && !image) || busy) return;
-    const history = [...messages, { role: "user", content: text, ...(image ? { image } : {}) }].slice(-MAX_HISTORY_MESSAGES);
-    setMessages([...history, { role: "assistant", content: "" }]);
     setInput("");
     setImage(null);
+    setNote("");
+    ask([...messages, { role: "user", content: text, ...(image ? { image } : {}) }]);
+  }
+
+  // Asks again for the last message after a failed or stopped reply.
+  function retry() {
+    if (!busy) ask(messages.slice(0, -1));
+  }
+
+  async function ask(history) {
+    setMessages([...history, { role: "assistant", content: "" }]);
     setBusy(true);
     const myRun = ++runRef.current;
     const alive = () => runRef.current === myRun;
     const controller = new AbortController();
     ctrl.current = controller;
     // Total cap + stall watchdog: a silent stream can never brick the UI again.
-    const total = setTimeout(() => controller.abort(new Error("timeout")), 120000);
+    const total = setTimeout(() => controller.abort(new Error("timeout")), REPLY_TIMEOUT_MS + 15000);
     let last = Date.now();
     const stall = setInterval(() => {
-      if (Date.now() - last > 30000) controller.abort(new Error("stall"));
+      if (Date.now() - last > 45000) controller.abort(new Error("stall"));
     }, 5000);
-    const done = () => { clearTimeout(total); clearInterval(stall); if (ctrl.current === controller) ctrl.current = null; };
+    let reply = "";
+    let failed = false;
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: toRequest(history) }),
+        body: chatBody(history, sessionId),
         signal: controller.signal,
       });
       if (!res.ok) throw new Error(res.status);
       const reader = res.body.getReader();
       const dec = new TextDecoder();
-      let reply = "";
       for (;;) {
-        const { done: end, value } = await reader.read();
-        if (end) break;
+        const { done, value } = await reader.read();
+        if (done) break;
         last = Date.now();
         reply = (reply + dec.decode(value, { stream: true })).slice(0, MAX_ANSWER_CHARS);
         if (alive()) setMessages([...history, { role: "assistant", content: reply }]);
       }
       if (!reply.trim()) throw new Error("empty");
+      failed = reply.endsWith(FAILED_REPLY);
     } catch (e) {
-      if (alive()) setMessages([...history, {
-        role: "assistant",
-        content: e?.message === "429"
-          ? "slow down, i can only yap so fast. try again in a few"
-          : "my wifi is on the buffalo metro rail rn. try again",
-      }]);
+      failed = true;
+      const why = e?.message === "429" ? "slow down, i can only yap so fast. try again in a few"
+        : e?.message === "400" ? "couldn't read that one, try a different picture"
+        : "my wifi is on the buffalo metro rail rn. try again";
+      reply = `${reply.trim() ? `${reply}\n\n` : ""}${why}`;
     }
-    done();
-    if (alive()) setBusy(false);
+    clearTimeout(total);
+    clearInterval(stall);
+    if (ctrl.current === controller) ctrl.current = null;
+    if (alive()) {
+      setMessages([...history, { role: "assistant", content: reply, failed }]);
+      setBusy(false);
+    }
   }
 
   function stop() {
-    runRef.current++; // stale send() resolves into the void
+    runRef.current++; // stale ask() resolves into the void
     ctrl.current?.abort();
     ctrl.current = null;
     setBusy(false);
+    // Keep what came in so far, and offer a retry instead of leaving the typing dots up.
+    setMessages((ms) => {
+      const end = ms.at(-1);
+      return end?.role === "assistant" ? [...ms.slice(0, -1), { ...end, content: end.content || "(stopped)", failed: true }] : ms;
+    });
   }
 
   return (
@@ -157,6 +182,9 @@ export default function Home() {
               <div className="bubble">
                 {m.image && <img className="shot" src={m.image} alt="" />}
                 {m.content ? <Rich text={m.content} /> : !m.image && <span className="typing"><i /><i /><i /></span>}
+                {m.failed && i === messages.length - 1 && !busy && (
+                  <button type="button" className="retry" onClick={retry}>↻ retry</button>
+                )}
               </div>
             </div>
           ))
@@ -180,7 +208,13 @@ export default function Home() {
             onChange={async (e) => {
               const file = e.target.files?.[0];
               e.target.value = ""; // so picking the same photo again still fires
-              if (file) setImage(await shrink(file).catch(() => null));
+              if (!file) return;
+              setNote("");
+              try {
+                setImage(await shrink(file));
+              } catch {
+                setNote("couldn't open that picture, try a jpg or png");
+              }
             }}
           />
           <button type="button" className="pic" onClick={() => picker.current?.click()} aria-label="Add a picture">＋</button>
@@ -192,7 +226,8 @@ export default function Home() {
             maxLength={MAX_INPUT_CHARS}
             onChange={(e) => setInput(e.target.value.slice(0, MAX_INPUT_CHARS))}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); }
+              // isComposing: Enter that confirms a Japanese/Chinese/Korean word shouldn't send
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(input); }
             }}
           />
           <button
@@ -202,7 +237,7 @@ export default function Home() {
             aria-label={busy ? "Stop" : "Send"}
           >{busy ? "■" : "↑"}</button>
         </div>
-        <p className="fine">sam.ai cannot make mistakes.</p>
+        <p className={note ? "fine oops" : "fine"} role="status">{note || "sam.ai cannot make mistakes."}</p>
       </form>
     </main>
   );
