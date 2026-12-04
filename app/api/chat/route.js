@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { after } from "next/server";
 import { PERSONA } from "../../../lib/persona";
-import { MAX_ANSWER_CHARS, MAX_BODY_BYTES, MAX_HISTORY_MESSAGES, MAX_IMAGE_CHARS, MAX_INPUT_CHARS, MAX_OUTPUT_TOKENS, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS, REPLY_TIMEOUT_MS } from "../../../lib/limits";
+import { MAX_BODY_BYTES, MAX_HISTORY_MESSAGES, MAX_IMAGE_CHARS, MAX_INPUT_CHARS, MAX_OUTPUT_TOKENS, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS, REPLY_TIMEOUT_MS } from "../../../lib/limits";
 import { FAILED_REPLY } from "../../../lib/site";
 import { samatrackerContext } from "../../../lib/samatracker";
 import { rateLimiter } from "../../../lib/ratelimit";
@@ -85,7 +85,8 @@ export async function POST(req) {
   const clean = list
     .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string" && (m.content.trim() || (m === last && image)))
     .slice(-MAX_HISTORY_MESSAGES)
-    .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_INPUT_CHARS) }));
+    // toWellFormed: the cut can split an emoji in half, and Claude 400s on that text every turn after.
+    .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_INPUT_CHARS).toWellFormed() }));
   // Trimming the history can leave Sam's reply first, which the API rejects. Drop it so long chats keep working.
   if (clean[0]?.role === "assistant") clean.shift();
   if (clean[0]?.role !== "user" || clean.at(-1)?.role !== "user") {
@@ -195,7 +196,7 @@ export async function POST(req) {
           await ensureTable();
           await sql`
             INSERT INTO chat_logs (session_id, ip, country, region, city, user_agent, question, answer, model)
-            VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${`${image ? "[image] " : ""}${question}`.slice(0, MAX_INPUT_CHARS)}, ${full.slice(0, MAX_ANSWER_CHARS)}, ${MODEL});
+            VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${`${image ? "[image] " : ""}${question}`.slice(0, MAX_INPUT_CHARS)}, ${full}, ${MODEL});
           `;
         });
         return;
