@@ -77,24 +77,30 @@ export async function POST(req) {
   }
 
   // Only pass plain user/assistant text through, so the page can't inject a system prompt or other content types.
-  // The one exception is a picture on the newest message, which can come with no text.
+  // The one exception is a picture on the newest message that has one, so follow-ups can still see it, which can come with no text.
   const list = Array.isArray(messages) ? messages : [];
-  const last = list.at(-1);
-  const image = last?.role === "user" ? imageSource(last.image) : null;
-  if (last?.image && !image) return new Response("bad picture", { status: 400 });
-  const clean = list
-    .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string" && (m.content.trim() || (m === last && image)))
-    .slice(-MAX_HISTORY_MESSAGES)
+  let holder = null;
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i]?.role === "user" && list[i]?.image) { holder = list[i]; break; }
+  }
+  const image = holder ? imageSource(holder.image) : null;
+  if (holder && !image) return new Response("bad picture", { status: 400 });
+  const kept = list
+    .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string" && (m.content.trim() || (m === holder && image)))
+    .slice(-MAX_HISTORY_MESSAGES);
+  let imageIdx = holder && image ? kept.indexOf(holder) : -1;
+  const clean = kept
     // toWellFormed: the cut can split an emoji in half, and Claude 400s on that text every turn after.
     .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_INPUT_CHARS).toWellFormed() }));
   // Trimming the history can leave Sam's reply first, which the API rejects. Drop it so long chats keep working.
-  if (clean[0]?.role === "assistant") clean.shift();
+  if (clean[0]?.role === "assistant") { clean.shift(); if (imageIdx > 0) imageIdx--; }
   if (clean[0]?.role !== "user" || clean.at(-1)?.role !== "user") {
     return new Response("bad request", { status: 400 });
   }
   const question = clean.at(-1).content;
-  if (image) {
-    clean.at(-1).content = [{ type: "image", source: image }, { type: "text", text: question.trim() || "what do you think of this" }];
+  if (image && imageIdx >= 0) {
+    const text = clean[imageIdx].content;
+    clean[imageIdx].content = [{ type: "image", source: image }, { type: "text", text: text.trim() || "what do you think of this" }];
   }
 
   // Buffalo locals first: Samatracker cache when a tag/person is mentioned.
@@ -196,7 +202,7 @@ export async function POST(req) {
           await ensureTable();
           await sql`
             INSERT INTO chat_logs (session_id, ip, country, region, city, user_agent, question, answer, model)
-            VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${`${image ? "[image] " : ""}${question}`.slice(0, MAX_INPUT_CHARS)}, ${full}, ${MODEL});
+            VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${`${image && imageIdx === clean.length - 1 ? "[image] " : ""}${question}`.slice(0, MAX_INPUT_CHARS)}, ${full}, ${MODEL});
           `;
         });
         return;
