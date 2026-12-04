@@ -1,12 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { after } from "next/server";
 import { PERSONA } from "../../../lib/persona";
-import { MAX_ANSWER_CHARS, MAX_HISTORY_MESSAGES, MAX_IMAGE_CHARS, MAX_INPUT_CHARS, MAX_OUTPUT_TOKENS } from "../../../lib/limits";
+import { MAX_HISTORY_MESSAGES, MAX_IMAGE_CHARS, MAX_INPUT_CHARS, MAX_OUTPUT_TOKENS, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS } from "../../../lib/limits";
 import { samatrackerContext } from "../../../lib/samatracker";
-import { ensureTable, hasDb, withTimeout } from "../../../lib/db";
+import { rateLimiter } from "../../../lib/ratelimit";
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY from the server env, never sent to the browser
 const MODEL = "claude-sonnet-5-5";
+const limited = rateLimiter(RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS);
 export const maxDuration = 120; // seconds; long replies with web search outlast the default function timeout
 
 // Cap the whole request body so a huge POST can't be parsed at all. Room for the text plus one picture.
@@ -36,7 +36,6 @@ function meta(req) {
     country: h("x-vercel-ip-country"),
     region: h("x-vercel-ip-country-region"),
     city: h("x-vercel-ip-city"),
-    ua: (h("user-agent") ?? "").slice(0, 300),
   };
 }
 
@@ -47,18 +46,17 @@ export async function POST(req) {
     return new Response("forbidden", { status: 403 });
   }
 
-  let messages, sessionId = "unknown";
+  const m = meta(req);
+  if (m.ip && limited(m.ip)) return new Response("slow down", { status: 429 });
+
+  let messages;
   try {
     if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) {
       return new Response("too large", { status: 413 });
     }
     const raw = await req.text();
     if (raw.length > MAX_BODY) return new Response("too large", { status: 413 });
-    const body = JSON.parse(raw);
-    messages = body.messages;
-    if (typeof body.sessionId === "string" && body.sessionId.trim()) {
-      sessionId = body.sessionId.trim().slice(0, 64);
-    }
+    messages = JSON.parse(raw).messages;
   } catch {
     return new Response("bad request", { status: 400 });
   }
@@ -81,7 +79,6 @@ export async function POST(req) {
   if (image) {
     clean.at(-1).content = [{ type: "image", source: image }, { type: "text", text: question.trim() || "what do you think of this" }];
   }
-  const m = meta(req);
 
   // Buffalo locals first: Samatracker cache when a tag/person is mentioned.
   // Best-effort, never blocks chat on failure.
@@ -111,14 +108,13 @@ export async function POST(req) {
   let stream;
 
   let full = "";
-  let finish;
-  const finished = new Promise((r) => (finish = r));
 
   const body = new ReadableStream({
     async start(controller) {
       const enc = new TextEncoder();
       let sent = false;
-      // Enqueue throws once the visitor has gone (tab closed, page gave up); keep going so the turn still gets logged.
+      // Enqueue throws once the visitor has gone (tab closed, page gave up); the text
+      // still goes into `full` so the citation check below sees it.
       const push = (text) => {
         full += text;
         try { controller.enqueue(enc.encode(text)); } catch {}
@@ -161,34 +157,11 @@ export async function POST(req) {
         push(`${sent ? "\n\n" : ""}my brain lagged harder than ultimate online. try again`);
       } finally {
         try { controller.close(); } catch {}
-        finish();
       }
     },
     cancel() {
       stream?.abort(); // stop paying for tokens if the person closes the tab
     },
-  });
-
-  // Log the turn after the reply ends. after() keeps the serverless function alive until this finishes;
-  // before, Vercel could freeze it the moment the stream closed and the row never got written.
-  after(async () => {
-    await finished;
-    if (!hasDb()) return;
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        await withTimeout(async (sql) => {
-          await ensureTable();
-          await sql`
-            INSERT INTO chat_logs (session_id, ip, country, region, city, user_agent, question, answer, model)
-            VALUES (${sessionId}, ${m.ip}, ${m.country}, ${m.region}, ${m.city}, ${m.ua}, ${`${image ? "[image] " : ""}${question}`.slice(0, MAX_INPUT_CHARS)}, ${full.slice(0, MAX_ANSWER_CHARS)}, ${MODEL});
-          `;
-        });
-        return;
-      } catch (e) {
-        console.error(`chat log failed (attempt ${attempt}): ${e?.message}`);
-        if (attempt === 1) await new Promise((r) => setTimeout(r, 1500));
-      }
-    }
   });
 
   return new Response(body, {
