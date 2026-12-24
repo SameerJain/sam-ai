@@ -175,7 +175,7 @@ const tests = {
 
 await new Promise((r) => mock.listen(MOCK, "127.0.0.1", r));
 const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(APP)], {
-  env: { ...process.env, ANTHROPIC_BASE_URL: `http://127.0.0.1:${MOCK}`, ANTHROPIC_API_KEY: "mock", ADMIN_SECRET: "stress-only", POSTGRES_URL: "postgres://mock@127.0.0.1:1/none", DATABASE_URL: "", DATABASE_URL_POOLED: "" },
+  env: { ...process.env, ANTHROPIC_BASE_URL: `http://127.0.0.1:${MOCK}`, ANTHROPIC_API_KEY: "mock", SAM_PERSONA: "You are sam.ai", ADMIN_SECRET: "stress-only", POSTGRES_URL: "postgres://mock@127.0.0.1:1/none", DATABASE_URL: "", DATABASE_URL_POOLED: "" },
   stdio: ["ignore", "pipe", "pipe"],
 });
 let logs = "";

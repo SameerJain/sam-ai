@@ -56,6 +56,11 @@ export async function POST(req) {
   if (!origin || origin.host !== req.headers.get("host")) {
     return new Response("forbidden", { status: 403 });
   }
+  // No rules, no chat: without them Claude would answer as itself with none of Sam's limits.
+  if (!PERSONA) {
+    console.error("SAM_PERSONA is not set");
+    return new Response("chat not configured", { status: 503 });
+  }
 
   const m = meta(req);
   if (m.ip && limited(m.ip)) return new Response("slow down", { status: 429 });
