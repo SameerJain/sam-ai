@@ -7,7 +7,12 @@ import { samatrackerContext } from "../../../lib/samatracker";
 import { rateLimiter } from "../../../lib/ratelimit";
 import { ensureTable, hasDb, withTimeout } from "../../../lib/db";
 
-const client = new Anthropic(); // reads ANTHROPIC_API_KEY from the server env, never sent to the browser
+let client = null;
+function anthropic() {
+  // Built lazily so a missing key is a clean 503 below, not a module-load crash.
+  client ??= new Anthropic(); // reads ANTHROPIC_API_KEY from the server env, never sent to the browser
+  return client;
+}
 const MODEL = "claude-sonnet-5-5";
 const limited = rateLimiter(RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS);
 export const maxDuration = 120; // seconds; long replies with web search outlast the default function timeout
@@ -57,8 +62,8 @@ export async function POST(req) {
     return new Response("forbidden", { status: 403 });
   }
   // No rules, no chat: without them Claude would answer as itself with none of Sam's limits.
-  if (!PERSONA) {
-    console.error("SAM_PERSONA is not set");
+  if (!PERSONA || !process.env.ANTHROPIC_API_KEY) {
+    console.error("chat not configured: persona or API key missing");
     return new Response("chat not configured", { status: 503 });
   }
 
@@ -156,7 +161,7 @@ export async function POST(req) {
         let result;
         // Web search can pause a turn midway (stop_reason "pause_turn"); resume it instead of stopping silently.
         for (let turn = 0; turn < 3; turn++) {
-          stream = client.messages.stream({ model: MODEL, max_tokens: MAX_OUTPUT_TOKENS, system, messages: convo, tools }, { signal: deadline });
+          stream = anthropic().messages.stream({ model: MODEL, max_tokens: MAX_OUTPUT_TOKENS, system, messages: convo, tools }, { signal: deadline });
           for await (const ev of stream) {
             if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
               sent = true;
