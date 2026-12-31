@@ -141,3 +141,9 @@ form { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   .box button { width: 40px; height: 40px; }
   .picker ul { width: min(260px, calc(100vw - 20px)); }
 }
+
+/* the smallest phones, where the header would wrap */
+@media (max-width: 340px) {
+  .model { font-size: 12px; margin-left: 0; }
+  .new { font-size: 14px; padding: 8px; }
+}
