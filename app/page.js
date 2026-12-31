@@ -1,6 +1,6 @@
 "use client";
 import { memo, useEffect, useRef, useState } from "react";
-import { MAX_IMAGE_CHARS, MAX_IMAGE_SIDE, MAX_INPUT_CHARS, REPLY_TIMEOUT_MS } from "../lib/limits";
+import { MAX_IMAGE_CHARS, MAX_IMAGE_SIDE, MAX_INPUT_CHARS, REPLY_TIMEOUT_MS, STALL_TIMEOUT_MS } from "../lib/limits";
 import { FAILED_REPLY } from "../lib/site";
 import { chatBody } from "../lib/chat-body";
 
@@ -95,7 +95,7 @@ export default function Home() {
     const total = setTimeout(() => controller.abort(new Error("timeout")), REPLY_TIMEOUT_MS + 15000);
     let last = Date.now();
     const stall = setInterval(() => {
-      if (Date.now() - last > 45000) controller.abort(new Error("stall"));
+      if (Date.now() - last > STALL_TIMEOUT_MS) controller.abort(new Error("stall"));
     }, 5000);
     let reply = "";
     let failed = false;
