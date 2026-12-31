@@ -3,9 +3,9 @@
   --bg-deep: #86bdf5;
   --panel: #ffffff;
   --ink: #0a2540;
-  --muted: #4d6f8f;
+  --muted: #2f4b66;
   --teal: #007aff;
-  --teal-dark: #007aff;
+  --teal-dark: #0067d6;
   --navy: #0a3d7a;
   --line: #9cc3ec;
 }
@@ -59,7 +59,7 @@ header {
 .logo { width: 76px; height: 76px; margin: 0 auto 12px; }
 .welcome h1 { margin: 0 0 6px; font-size: 30px; color: var(--navy); }
 .welcome p { color: var(--muted); margin: 0; }
-.try { color: var(--muted); font-size: 13px; margin: 18px 0 8px; }
+.welcome .try { color: var(--muted); font-size: 13px; margin: 18px 0 8px; }
 .starters { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); width: 100%; }
 .starters button {
   text-align: left; padding: 12px 14px; border-radius: 8px; font-size: 14px;
